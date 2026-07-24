@@ -86,12 +86,15 @@ services:
       PORT: 3000
       NITRO_KV_DRIVER: fs
       NITRO_KV_BASE: .data/kv
+      WECHAT_ARTICLE_DOWNLOAD_DIR: /downloads/wechat
       NUXT_AGGRID_LICENSE: ""
     volumes:
       - wechat-article-exporter-data:/app/.data
+      - resolver-downloads:/downloads
 
 volumes:
   wechat-article-exporter-data:
+  resolver-downloads:
 ```
 
 启动：
@@ -120,6 +123,23 @@ docker compose down
 WECHAT_ARTICLE_RESOLVER_ENDPOINT=http://wechat-article-exporter:3000/api/karakeep/v1/wechat/article
 WECHAT_ARTICLE_AUTH_KEY=<wechat-article-exporter-auth-key>
 ```
+
+Karakeep 和本服务需要挂载同一个下载目录。推荐把宿主机同一个目录同时挂到两个容器内的 `/downloads`：
+
+```yaml
+services:
+  karakeep:
+    volumes:
+      - ./data/resolver-downloads:/downloads
+
+  wechat-article-exporter:
+    environment:
+      WECHAT_ARTICLE_DOWNLOAD_DIR: /downloads/wechat
+    volumes:
+      - ./data/resolver-downloads:/downloads
+```
+
+这样 `/api/karakeep/v1/wechat/article` 返回的 `coverImage.path` 和 `images[].path` 会是 Karakeep 容器也能直接读取的本地路径，Karakeep 再导入到自己的资产库。
 
 如果 Karakeep 和本服务不在同一个 Docker network 中，把 endpoint 改成服务实际可访问的地址：
 
@@ -163,6 +183,20 @@ curl -s \
 ```
 
 不挂载 volume 时，容器删除后登录会话、KV 数据等会丢失。
+
+Karakeep 专用 resolver 还会下载公众号文章图片。默认下载目录是：
+
+```text
+/app/.data/downloads/wechat
+```
+
+默认目录会随 `/app/.data` volume 持久化，适合只通过本服务访问下载结果。若 Karakeep 需要读取 resolver 返回的本地图片路径，请通过环境变量覆盖到两个容器都挂载的共享目录：
+
+```bash
+WECHAT_ARTICLE_DOWNLOAD_DIR=/downloads/wechat
+```
+
+共享目录应同时挂载到 Karakeep 容器和本服务容器，避免 Karakeep 无法读取 resolver 下载好的图片。
 
 ## 私有代理节点
 

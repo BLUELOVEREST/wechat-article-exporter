@@ -6,6 +6,7 @@ export type KarakeepWechatFailureReason =
   | 'RATE_LIMITED'
   | 'ARTICLE_UNAVAILABLE'
   | 'PARSE_FAILED'
+  | 'DOWNLOAD_FAILED'
   | 'UPSTREAM_ERROR';
 
 export interface KarakeepWechatImage {
@@ -13,6 +14,10 @@ export interface KarakeepWechatImage {
   originalUrl: string;
   alt: string;
   index: number;
+  path?: string;
+  fileName?: string;
+  mimeType?: string;
+  role?: 'cover' | 'content';
 }
 
 export interface KarakeepWechatSuccessResponse {
@@ -31,6 +36,7 @@ export interface KarakeepWechatSuccessResponse {
   contentHtml: string;
   contentText: string;
   coverImageUrl: string;
+  coverImage?: KarakeepWechatImage;
   images: KarakeepWechatImage[];
   raw: Record<string, unknown>;
 }
