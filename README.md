@@ -37,6 +37,8 @@
 - [x] 支持 Cloudflare 部署
 - [x] 开放 API 接口
 
+Docker 私有化部署说明见 [DOCKER.md](./DOCKER.md)。
+
 
 ## 稳定使用
 
