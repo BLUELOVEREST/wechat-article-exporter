@@ -6,7 +6,8 @@ dist
 .nuxt-*
 .output
 .gen
-.yarn/cache  # Yarn 缓存
+# Yarn cache
+.yarn/cache
 yarn-error.log
 
 # Node dependencies
