@@ -1,8 +1,13 @@
 # 编译层
 FROM node:22-alpine AS build-env
 
+ARG NPM_CONFIG_REGISTRY
+
 # 安装 Yarn (pin a specific Yarn version)
-RUN corepack enable
+RUN if [ -n "${NPM_CONFIG_REGISTRY}" ]; then \
+        npm config set registry "${NPM_CONFIG_REGISTRY}"; \
+    fi && \
+    corepack enable
 RUN corepack prepare yarn@1.22.22 --activate
 
 
@@ -11,7 +16,12 @@ WORKDIR /app
 
 # 复制 package.json 和 lock 文件，安装依赖
 COPY package.json yarn.lock ./
-RUN yarn install --frozen-lockfile --production=true && yarn cache clean
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+RUN if [ -n "${NPM_CONFIG_REGISTRY}" ]; then \
+        npm config set registry "${NPM_CONFIG_REGISTRY}" && \
+        yarn config set registry "${NPM_CONFIG_REGISTRY}"; \
+    fi && \
+    yarn install --frozen-lockfile --production=true && yarn cache clean
 
 # 复制源代码
 COPY . .
@@ -28,6 +38,9 @@ RUN yarn build
 FROM node:22-slim
 
 ARG VERSION=unknown
+ARG APT_MIRROR
+ARG APT_SECURITY_MIRROR
+ARG NPM_CONFIG_REGISTRY
 
 # 添加 LABEL 元数据
 LABEL maintainer="findsource@proton.me" \
@@ -38,7 +51,15 @@ LABEL maintainer="findsource@proton.me" \
       org.opencontainers.image.licenses="MIT"
 
 # 安装 Chromium、中文字体和 CA 证书
-RUN apt-get update && apt-get install -y \
+RUN if [ -n "${APT_MIRROR}" ]; then \
+        SECURITY_MIRROR="${APT_SECURITY_MIRROR:-${APT_MIRROR}-security}" && \
+        sed -i \
+            -e "s|http://deb.debian.org/debian-security|${SECURITY_MIRROR}|g" \
+            -e "s|http://security.debian.org/debian-security|${SECURITY_MIRROR}|g" \
+            -e "s|http://deb.debian.org/debian|${APT_MIRROR}|g" \
+            /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true; \
+    fi && \
+    apt-get update && apt-get install -y \
     chromium fonts-noto-cjk fonts-noto-color-emoji ca-certificates \
     --no-install-recommends && rm -rf /var/lib/apt/lists/*
 
@@ -51,7 +72,10 @@ WORKDIR /app
 # 复制构建输出
 COPY --from=build-env /app/.output ./
 # puppeteer 被 Rollup external 排除，运行时需要从 node_modules 加载（Chromium 已通过 apt 安装，跳过下载）
-RUN npm install --no-save --ignore-scripts puppeteer@24
+RUN if [ -n "${NPM_CONFIG_REGISTRY}" ]; then \
+        npm config set registry "${NPM_CONFIG_REGISTRY}"; \
+    fi && \
+    npm install --no-save --ignore-scripts puppeteer@24
 
 # 创建 KV 存储目录并设置权限（以 root 运行，确保 node 用户可写）
 RUN mkdir -p .data/kv && chown -R node:node /app
