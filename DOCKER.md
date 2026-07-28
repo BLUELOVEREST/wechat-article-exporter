@@ -1,50 +1,69 @@
 # Docker 部署
 
-本文档说明如何使用 Docker 部署本 fork，以及如何通过 Git tag 触发 GitHub Actions 构建并发布镜像。
+本文档说明如何使用 Docker 部署本 fork，以及当前 Gitea / GitHub fork 的代码同步和镜像构建策略。
 
 ## 镜像地址
 
-当前 fork 的 Docker workflow 会把镜像推送到当前 GitHub 仓库 owner 对应的 GHCR 命名空间：
+当前 fork 的主镜像构建走 Gitea Actions，推送到自托管 Gitea registry：
 
 ```text
-ghcr.io/blueloverest/wechat-article-exporter:<tag>
-ghcr.io/blueloverest/wechat-article-exporter:latest
+192.168.200.101:54453/zhangzhicheng/eric-wechat-article-exporter:<tag>
+192.168.200.101:54453/zhangzhicheng/eric-wechat-article-exporter:latest
 ```
 
-当前 Karakeep 适配版本 tag 示例：
+已验证成功的 Karakeep 适配版本 tag：
 
 ```text
-v2.3.21-eric.1
+v2.3.21-eric.4
 ```
 
 对应镜像：
 
 ```text
-ghcr.io/blueloverest/wechat-article-exporter:v2.3.21-eric.1
+192.168.200.101:54453/zhangzhicheng/eric-wechat-article-exporter:v2.3.21-eric.4
 ```
 
-## Tag 触发镜像构建
+## 仓库同步与构建策略
 
-`.github/workflows/docker.yml` 在推送 `v*` tag 时触发多架构 Docker 构建：
+当前维护三个 remote：
+
+```text
+origin   Gitea 代码留档和 Gitea Actions 镜像构建
+github   GitHub fork: git@github.com:BLUELOVEREST/wechat-article-exporter.git
+upstream 原始项目
+```
+
+开发分支需要同步到 Gitea 和 GitHub fork：
 
 ```bash
-git tag -a v2.3.21-eric.1 -m "Karakeep WeChat resolver v2.3.21-eric.1"
-git push origin v2.3.21-eric.1
+git push origin karakeep-wechat-resolver
+git push github karakeep-wechat-resolver
 ```
 
-Workflow 会分别构建并推送：
+镜像构建当前走 Gitea。`.gitea/workflows/release-image.yml` 在推送 `v*` tag 到 `origin` 时触发，只构建 `linux/amd64`：
+
+```bash
+git tag v2.3.21-eric.5
+git push origin v2.3.21-eric.5
+```
+
+`v2.3.21-eric.4` 已确认在 Gitea 上构建成功。首次构建耗时较长，主要慢在运行层安装 Chromium 和中文字体：
 
 ```text
-ghcr.io/blueloverest/wechat-article-exporter:v2.3.21-eric.1-amd64
-ghcr.io/blueloverest/wechat-article-exporter:v2.3.21-eric.1-arm64
+apt-get install chromium fonts-noto-cjk fonts-noto-color-emoji ca-certificates
 ```
 
-然后合并为多架构 manifest：
+Gitea workflow 已传入国内源：
 
 ```text
-ghcr.io/blueloverest/wechat-article-exporter:v2.3.21-eric.1
-ghcr.io/blueloverest/wechat-article-exporter:latest
+APT_MIRROR=http://mirrors.tuna.tsinghua.edu.cn/debian
+APT_SECURITY_MIRROR=http://mirrors.tuna.tsinghua.edu.cn/debian-security
+NPM_CONFIG_REGISTRY=https://registry.npmmirror.com
 ```
+
+如果后续 Gitea runner 的 Docker layer cache 能复用，这个仓库可以继续在 Gitea 上构建。若每次构建仍然接近首次耗时，再考虑改为 GitHub/GHCR 构建，或拆一个预装 Chromium / 字体 / Puppeteer 的 runtime base 镜像。
+
+GitHub fork 也保留 `.github/workflows/docker.yml`，必要时可以把 `v*` tag 推到 `github` 触发 GHCR 多架构构建；日常不要把构建 tag 推到 `github`，避免重复构建。
 
 ## 使用 Docker 运行
 
@@ -55,7 +74,7 @@ docker run -d \
   -e NITRO_KV_DRIVER=fs \
   -e NITRO_KV_BASE=.data/kv \
   -v wechat-article-exporter-data:/app/.data \
-  ghcr.io/blueloverest/wechat-article-exporter:v2.3.21-eric.1
+  192.168.200.101:54453/zhangzhicheng/eric-wechat-article-exporter:v2.3.21-eric.4
 ```
 
 访问 Web UI：
@@ -75,7 +94,7 @@ http://127.0.0.1:3000/api/karakeep/v1/wechat/article
 ```yaml
 services:
   wechat-article-exporter:
-    image: ghcr.io/blueloverest/wechat-article-exporter:v2.3.21-eric.1
+    image: 192.168.200.101:54453/zhangzhicheng/eric-wechat-article-exporter:v2.3.21-eric.4
     container_name: wechat-article-exporter
     restart: unless-stopped
     ports:
