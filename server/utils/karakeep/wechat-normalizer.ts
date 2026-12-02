@@ -101,7 +101,7 @@ function normalizePublishedAt(value: unknown): string | null {
     return new Date(Number(trimmed) * 1000).toISOString();
   }
 
-  const match = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+  const match = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
   if (match) {
     const [, year, month, day, hour = '0', minute = '0', second = '0'] = match;
     return new Date(

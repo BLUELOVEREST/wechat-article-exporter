@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import * as cheerio from 'cheerio';
 import { urlIsValidMpArticle } from '../../../shared/utils/index.ts';
 import type { KarakeepWechatFailureReason, KarakeepWechatImage, KarakeepWechatResponse } from '../../../types/karakeep';
 import { normalizeWechatArticleForKarakeep } from './wechat-normalizer.ts';
@@ -70,7 +71,7 @@ export async function resolveWechatArticleForKarakeep(
       });
     }
 
-    const cgiData = await parseCgiData(rawHtml);
+    const cgiData = (await parseCgiData(rawHtml)) ?? extractMetadataFromHtml(rawHtml);
     if (!cgiData) {
       return createWechatResolverFailure(url, 'PARSE_FAILED', 'The article metadata could not be extracted.', true);
     }
@@ -101,6 +102,33 @@ export async function resolveWechatArticleForKarakeep(
       true
     );
   }
+}
+
+function extractMetadataFromHtml(html: string) {
+  const $ = cheerio.load(html);
+  const body = $('#js_article #js_content');
+  if (body.length !== 1) {
+    return null;
+  }
+
+  body.find('script, style, noscript, template').remove();
+  const hasBodyImage = body.find('img').toArray().some(element => {
+    const image = $(element);
+    return /^(?:https?:)?\/\//i.test(pickString(image.attr('src'), image.attr('data-src')));
+  });
+  if (!body.text().trim() && !hasBodyImage) {
+    return null;
+  }
+
+  const meta = (property: string) => $(`meta[property="${property}"]`).first().attr('content');
+  return {
+    title: pickString(meta('og:title'), $('#activity-name').first().text()),
+    author: pickString(meta('article:author'), $('#js_author_name').first().text()),
+    nick_name: pickString($('#js_name').first().text()),
+    digest: pickString(meta('og:description')),
+    cdn_url: pickString(meta('og:image')),
+    create_time: pickString(meta('article:published_time'), $('#publish_time').attr('datetime')),
+  };
 }
 
 async function attachDownloadedImages(

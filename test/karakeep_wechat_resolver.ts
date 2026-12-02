@@ -27,6 +27,62 @@ async function run() {
   assert.equal(parseFailed.retryable, true);
 
   const sourceUrl = 'https://mp.weixin.qq.com/s/example';
+  const articleHtml = `
+    <meta property="og:title" content="HTML title">
+    <meta property="og:description" content="HTML summary">
+    <meta property="og:image" content="//mmbiz.qpic.cn/cover.jpg">
+    <meta property="article:published_time" content="2026-07-21T08:30:00+08:00">
+    <article id="js_article">
+      <span id="js_author_name">HTML author</span>
+      <a id="js_name">HTML account</a>
+      <div id="js_content"><p>Article body.</p><img data-src="https://mmbiz.qpic.cn/a.jpg"></div>
+    </article>`;
+  const downloads: string[] = [];
+  const htmlResult = await resolveWechatArticleForKarakeep(
+    { url: sourceUrl },
+    {
+      fetchHtml: async () => articleHtml,
+      validateHtml: () => ['Success', null],
+      parseCgiData: async () => null,
+      normalizeHtml: html => html,
+      downloadImage: async (url, _index, role) => {
+        downloads.push(url);
+        return { path: `/downloads/${role}.jpg`, fileName: `${role}.jpg`, mimeType: 'image/jpeg' };
+      },
+    }
+  );
+  assert.equal(htmlResult.success, true);
+  if (htmlResult.success) {
+    assert.equal(htmlResult.title, 'HTML title');
+    assert.equal(htmlResult.author, 'HTML author');
+    assert.equal(htmlResult.accountName, 'HTML account');
+    assert.equal(htmlResult.summary, 'HTML summary');
+    assert.equal(htmlResult.publishedAt, '2026-07-21T00:30:00.000Z');
+    assert.match(htmlResult.contentText, /Article body\./);
+    assert.equal(htmlResult.coverImage?.path, '/downloads/cover.jpg');
+    assert.equal(htmlResult.images[0]?.path, '/downloads/content.jpg');
+  }
+  assert.deepEqual(downloads, ['https://mmbiz.qpic.cn/cover.jpg', 'https://mmbiz.qpic.cn/a.jpg']);
+
+  for (const status of ['Success', 'Deleted', 'Exception'] as const) {
+    const missingBody = await resolveWechatArticleForKarakeep(
+      { url: sourceUrl },
+      {
+        fetchHtml: async () => '<meta property="og:title" content="Unavailable"><article id="js_article"></article>',
+        validateHtml: () => [status, null],
+        parseCgiData: async () => {
+          assert.equal(status, 'Success');
+          return null;
+        },
+        downloadImage: async () => {
+          throw new Error('Unavailable pages must not download images');
+        },
+      }
+    );
+    assert.equal(missingBody.success, false);
+    assert.equal(missingBody.reason, status === 'Success' ? 'PARSE_FAILED' : 'ARTICLE_UNAVAILABLE');
+  }
+
   const resolved = await resolveWechatArticleForKarakeep(
     {
       url: sourceUrl,
